@@ -1,0 +1,2 @@
+# shanghai-highschool-postcard-tracker
+基于商业快递信息和人工跟进上海高中明信片互寄活动的低成本邮路追踪系统
