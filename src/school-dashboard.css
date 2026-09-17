@@ -1,0 +1,43 @@
+.school-workspace .school-subnav{display:flex;flex-wrap:wrap;gap:24px;border-bottom:1px solid var(--border);margin:0 0 28px}
+.school-dashboard,.school-maintenance{color:#252d29}
+.school-note{font-size:14px;color:#66716b;max-width:920px;margin:12px 0 28px}
+.school-summary{margin:22px 0 24px}
+.school-summary-metrics{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-block:1px solid var(--border)}
+.school-summary-metrics button{background:white;color:var(--green);border:0;border-bottom:3px solid transparent;border-radius:0;padding:16px 12px;text-align:left;font-size:14px;font-weight:400;min-width:0}
+.school-summary-metrics button+button{border-left:1px solid var(--border)}
+.school-summary-metrics strong{display:block;font-size:28px;font-weight:600;line-height:1.4;margin-top:6px}
+.school-summary-metrics button[aria-pressed=true]{border-bottom-color:var(--green);background:#f5f7f5}
+.school-summary-extra{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;margin-top:8px}
+.school-summary-extra button,.school-close-summary{background:white;color:var(--green);border:0;padding:6px 0;font-size:13px;font-weight:400}
+.school-summary-extra button strong{margin-left:8px}.school-summary-extra button[aria-pressed=true]{text-decoration:underline;text-underline-offset:4px}
+.school-summary-extra>span,.school-section-note{font-size:13px;color:#66716b}
+.school-section-note{margin:8px 0 12px}.school-summary-detail{margin-top:18px}
+.school-route-list .school-next-action{color:var(--green);font-size:13px;margin:8px 0}
+.school-route-section{margin:28px 0 36px}
+.school-section-heading{display:flex;align-items:baseline;justify-content:space-between;gap:16px;border-bottom:1px solid var(--border);padding-bottom:10px}
+.school-section-heading h2{margin:0}.school-section-heading span{color:#66716b;font-size:13px}
+.school-filters{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
+.school-filters button{background:white;color:var(--green);border:1px solid var(--border);padding:8px 12px;font-size:13px;font-weight:400;min-height:44px}
+.school-filters button strong{margin-left:8px;font-weight:600}
+.school-filters button[aria-pressed=true]{background:var(--green);color:white;border-color:var(--green)}
+.school-route-list,.school-registration-list{list-style:none;margin:0;padding:0}
+.school-route-list>li,.school-registration-list>li{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;border-bottom:1px solid var(--border);padding:20px 0}
+.school-route-list h3,.school-registration-list h3{margin:0 0 6px;font-size:16px}
+.school-route-list p,.school-registration-list p{margin:4px 0 6px;font-size:14px}
+.school-route-list a,.school-registration-list a{color:var(--green);font-size:14px;white-space:nowrap;text-underline-offset:4px}
+.school-empty{padding:20px 0;color:#66716b;font-size:14px}
+.school-maintenance section{margin:28px 0 36px}
+.school-registration-form{display:grid;grid-template-columns:minmax(180px,1fr) minmax(140px,1fr) auto;align-items:end;gap:20px;margin:16px 0}
+.school-registration-actions{max-width:460px}.school-registration-actions form{max-width:340px}
+.school-registration-actions form button{margin-top:8px}
+.school-stop-confirm{border-left:3px solid #a48838;padding:8px 14px;background:#f5f5ed;margin-top:12px}
+@media(max-width:760px){
+ .school-summary-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.school-summary-metrics button:first-child{grid-column:1/-1;border-bottom:1px solid var(--border)}
+ .school-summary-metrics button:nth-child(even){border-left:0}.school-summary-metrics button:nth-child(n+4){border-top:1px solid var(--border)}
+ .school-summary-metrics button{padding:12px}.school-summary-metrics strong{font-size:24px}
+ .school-workspace .school-subnav{gap:20px;margin-bottom:22px}
+ .school-section-heading{display:block}.school-section-heading span{display:block;margin-top:6px}
+ .school-route-list>li,.school-registration-list>li{display:block}.school-route-list>li>a{display:inline-block;padding:10px 0 0;min-height:44px}
+ .school-registration-form{grid-template-columns:1fr}.school-registration-actions{margin-top:10px;max-width:100%}
+ .school-registration-actions form{max-width:100%}
+}

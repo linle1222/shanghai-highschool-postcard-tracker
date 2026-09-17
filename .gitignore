@@ -1,0 +1,20 @@
+node_modules/
+dist/
+data/
+*.log
+.pnpm-store/
+*.sqlite*
+*.db
+*.db-wal
+*.db-shm
+auth-backups/
+.env
+.env.*
+!.env.example
+!auth.env.example
+
+# Certificate private keys
+*.key
+*.pem
+*.p12
+*.pfx
