@@ -6,7 +6,7 @@ import os from 'node:os';
 import http from 'node:http';
 import {AuthStorage} from '../lib/auth/storage.mjs';
 import {createPasswordHasher,validateNewPassword} from '../lib/auth/passwords.mjs';
-import {AuthService} from '../lib/auth/service.mjs';
+import {AuthService,normalizeUsername} from '../lib/auth/service.mjs';
 import {hashToken,readSessionCookie,sessionCookie,sessionToken} from '../lib/auth/sessions.mjs';
 import {authConfig} from '../lib/auth/config.mjs';
 import {requestContext,checkPostOrigin} from '../lib/auth/request-security.mjs';
@@ -65,12 +65,32 @@ test('password hashes use unique salts, fixed scrypt cost, and accept password m
 });
 
 test('correct login produces a hashed expiring session and forces password change',async t=>{
-  const f=fixture(t);f.add('login-user');const login=await f.service.login(' LOGIN-USER ',initial);
+  const f=fixture(t);f.add('login-user');const login=await f.service.login('LOGIN-USER',initial);
   assert.equal(login.account.must_change_password,true);assert.equal(f.service.me(login.token).id,'login-user');
   assert.throws(()=>f.service.requireSession(login.token),e=>e.code==='PASSWORD_CHANGE_REQUIRED');
   const diagnostics=f.storage.diagnostics();assert.ok(diagnostics.sessionColumns.includes('token_hash'));assert.ok(!diagnostics.sessionColumns.includes('token'));
   assert.equal(JSON.stringify(diagnostics).includes(login.token),false);assert.equal(diagnostics.sessions[0].token_hash,hashToken(login.token));
   assert.equal(JSON.stringify(login.account).includes(initialHash),false);assert.notEqual(f.storage.accountById('login-user').password_hash,initial);
+});
+
+test('username validates raw ASCII before normalization without changing legal accounts',async t=>{
+  for(const value of [null,42,'ab','a'.repeat(65),' abc','abc ','abc\n','abc\r','a\tb','ab\0c','a b','Kelvin','Ａbc','école','用户名','İabc','abc\u200b','.abc','_abc','-abc'])assert.equal(normalizeUsername(value),null,JSON.stringify(value));
+  for(const value of ['AbC','School.A-1_x','0aa','a'.repeat(64)])assert.equal(normalizeUsername(value),value.toLowerCase());
+  const f=fixture(t);f.add('existing-user');
+  const before=f.storage.accountById('existing-user');
+  const result=await f.service.login('EXISTING-USER',initial);
+  assert.equal(result.account.username,'existing-user');
+  assert.equal(f.storage.accountById('existing-user').password_hash,before.password_hash);
+  f.add('admin','organizer_admin');const admin=f.ready('admin');
+  for(const username of [' bad-name','Kelvin','bad-name\n'])await assert.rejects(f.service.createSchoolAccount(admin,{username,school_id:'school-a'}),e=>e.status===400);
+  await assert.rejects(f.service.login(' existing-user',initial),e=>e.code==='INVALID_CREDENTIALS');
+});
+
+test('shared hasher allows two concurrent jobs and rejects a third globally for its service instance',async()=>{
+  const first=passwords.verify(initial,initialHash),second=passwords.verify(initial,initialHash);
+  await assert.rejects(passwords.hash(initial),e=>e.code==='HASH_BUSY');
+  assert.deepEqual(await Promise.all([first,second]),[true,true]);
+  assert.equal(await passwords.verify(initial,initialHash),true);
 });
 
 test('wrong password, unknown username and disabled account return the same error',async t=>{
