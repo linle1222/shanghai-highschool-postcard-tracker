@@ -1,9 +1,8 @@
 import React,{useState} from 'react';
-import {existingRouteFacts} from './derive-school-dashboard.mjs';
 
 function RegistrationRow({route,s,save,busy}){
   const [edit,setEdit]=useState(null),[confirm,setConfirm]=useState(false);
-  const facts=existingRouteFacts(s,route.id);
+  const facts=s.routeFacts[route.id];
   const receiver=s.schools.find(x=>x.id===route.to)?.name||'学校资料缺失';
   const snapshot=()=>({active:route.active,declaredCount:route.declaredCount??null});
   return <li>
@@ -32,10 +31,10 @@ export default function RouteMaintenance({s,actor,api,reload}){
   const targets=s.schools.filter(x=>x.id!==actor&&!routes.some(r=>r.to===x.id));
   async function save(command){
     setBusy(true);setMessage('');setError('');
-    try{const result=await api('route-maintenance',{actor,command:{...command,cycle:s.cycle}});await reload();setMessage(result.message);return true;}
+    try{const result=await api('route-maintenance',{command:{...command,cycle:s.cycle}});await reload();setMessage(result.message);return true;}
     catch(e){setError(e.message);return false;}finally{setBusy(false);}
   }
-  if(!school)return <p className="notice">请选择学校模拟身份；本入口仅维护本校寄出的登记。</p>;
+  if(!school)return <p className="notice">请使用学校账号登录；本入口仅维护本校寄出的登记。</p>;
   return <div className="school-maintenance"><h1>本届邮路维护</h1>
     <p className="muted">{school.name} · {s.cycle} 届 · 本校寄出登记</p>
     <p className="school-note">申报张数仅为当前登记资料，不代表已分装、已发出或已接收。寄往本校的邮路由寄件学校登记，本校只读查看。误登记统一停用，不物理删除。</p>

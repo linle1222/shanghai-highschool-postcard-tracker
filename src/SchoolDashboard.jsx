@@ -1,5 +1,5 @@
 import React,{useState} from 'react';
-import {deriveSchoolDashboard,dashboardFilters,matchesDashboardFilter} from './derive-school-dashboard.mjs';
+import {dashboardFilters,matchesDashboardFilter} from './derive-school-dashboard.mjs';
 
 function RouteSection({title,rows,perspective}){
   const options=dashboardFilters[perspective];
@@ -44,8 +44,8 @@ function SchoolSummary({view}){
 }
 
 export default function SchoolDashboard({s,actor}){
-  const view=deriveSchoolDashboard(s,actor);
-  if(!view.school)return <p className="notice">请选择学校模拟身份查看本校概览。</p>;
+  const view=s.dashboard;
+  if(!view.school)return <p className="notice">请使用学校账号登录查看本校概览。</p>;
   return <div className="school-dashboard"><h1>本校邮路概览</h1>
     <p className="muted">{view.school.name} · {s.cycle} 届</p>
     <SchoolSummary view={view}/>

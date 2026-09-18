@@ -11,13 +11,13 @@ async function api(path,body){
 }
 const home=account=>account.must_change_password?'/change-password':account.role==='organizer_admin'?'/admin/accounts':'/account';
 function App(){
-  const [account,setAccount]=useState(undefined),[error,setError]=useState(''),[busy,setBusy]=useState(false);
-  useEffect(()=>{let live=true;api('me').then(r=>{if(live)setAccount(r.account);}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[]);
+  const [account,setAccount]=useState(undefined),[phase,setPhase]=useState('A'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+  useEffect(()=>{let live=true;api('me').then(r=>{if(live){setAccount(r.account);setPhase(r.phase);}}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[]);
   async function logout(){setBusy(true);try{await api('logout',{});location.replace('/login');}catch(e){setError(e.message);setBusy(false);}}
   return <><header><strong>SHHS Post</strong><span>学校账号服务</span>{account&&<button className="secondary" disabled={busy} onClick={logout}>退出登录</button>}</header><main className="auth-main">
     {error&&<p role="alert" className="notice">{error}</p>}
     {account===undefined?<p>正在读取账号信息…</p>:!account?<Credentials/>:location.pathname==='/change-password'||account.must_change_password?<Credentials account={account}/>:location.pathname==='/admin/accounts'&&account.role==='organizer_admin'?<Admin/>:<section className="auth-panel"><h1>账号已就绪</h1><p>{account.username} · {account.role==='school'?'学校账号':'活动管理员'}</p><p>Phase A 仅启用账号服务，尚未接入学校物流工作台。</p><a href="/change-password">修改密码</a>{account.role==='organizer_admin'&&<p><a href="/admin/accounts">管理学校账号</a></p>}</section>}
-  </main><footer>Phase A · 独立认证验证环境，不提供物流操作</footer></>;
+  </main><footer>{phase==='A'?'Phase A · 独立认证验证环境，不提供物流操作':'B1 · 学校工作台已接入；管理员业务功能将在 B2 提供'}</footer></>;
 }
 function Credentials({account}){
   const [error,setError]=useState(''),[busy,setBusy]=useState(false);

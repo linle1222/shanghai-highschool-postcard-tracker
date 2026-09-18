@@ -1,5 +1,5 @@
 import React,{useState,useEffect,useRef} from 'react';
-import {identifyTransfer,foldedIndices,transferContext} from '../lib/logistics.mjs';
+import {identifyTransfer,foldedIndices} from '../lib/logistics.mjs';
 import {workbenchOptions} from './workbench-options.mjs';
 
 const routeName=(s,r)=>`${s.schools.find(x=>x.id===r.from)?.name} → ${s.schools.find(x=>x.id===r.to)?.name}`;
@@ -21,19 +21,19 @@ export default function Workbench({s,actor,run,api,EventLog,routeFocus}){
   if(!exception&&from&&to){try{identified=identifyTransfer(s,{cycle:s.cycle,fromNode:from,toNode:to},actor);}catch(e){invalid=e.message;}}
   const valid=exception?!!step:!!identified;
   const command={action:'fact',cycle:s.cycle,batch,occurred_at:date,note,reportMissing,
-    ...(exception?{scope:'route',route,index,kind:step?.kind}:{fromNode:from,toNode:to}),expectedRevision:s.events.length,expectedContext:transferContext(s)};
+    ...(exception?{scope:'route',route,index,kind:step?.kind}:{fromNode:from,toNode:to})};
   const signature=JSON.stringify([command,operation,direction,object]),current=useRef(signature);current.current=signature;
   useEffect(()=>{setPreview(null);setExclude([]);setForceInclude([]);setOverrideConfirmed(false);setError('');},[signature,actor]);
   useEffect(()=>{setOperation(routeFocus?'route':'');setObject('');setDirection('send');setIndex('');setReportMissing(false);},[actor,s.cycle]);
   const receiving=exception?step?.kind==='receive':identified?.kind==='receive';
   async function prepare(){
     const snapshot=signature;
-    try{setError('');const rows=await api('preview',{actor,command});if(current.current===snapshot)setPreview({rows,requestId:crypto.randomUUID()});}
+    try{setError('');const result=await api('preview',{command});if(current.current===snapshot)setPreview(result);}
     catch(e){if(current.current===snapshot)setError(e.message);}
   }
   async function submit(){
     if(!preview)return;setBusy(true);
-    try{const result=await run({...command,exclude,forceInclude,overrideConfirmed,requestId:preview.requestId});if(result)setPreview(null);}finally{setBusy(false);}
+    try{const result=await run({...command,exclude,forceInclude,overrideConfirmed},{previewToken:preview.previewToken,requestId:preview.requestId});if(result)setPreview(null);}finally{setBusy(false);}
   }
   const rows=preview?.rows||[],eligible=rows.filter(x=>x.eligible),excluded=eligible.filter(x=>exclude.includes(x.route));
   return <><h1>交接记录</h1><p className="muted">记录实际完成的交接。默认覆盖符合条件的邮路，只需排除少数例外。</p>
