@@ -9,15 +9,16 @@ async function api(path,body){
   if(!response.ok){if(response.status===401&&path!=='login')location.replace('/login');if(result.code==='PASSWORD_CHANGE_REQUIRED')location.replace('/change-password');throw Error(result.error||'操作失败，请稍后重试');}
   return result;
 }
-const home=account=>account.must_change_password?'/change-password':account.role==='organizer_admin'?'/admin/accounts':'/account';
+let phase='A';
+const home=account=>account.must_change_password?'/change-password':account.role==='organizer_admin'?(phase==='B2'?'/admin':'/admin/accounts'):'/account';
 function App(){
-  const [account,setAccount]=useState(undefined),[phase,setPhase]=useState('A'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
-  useEffect(()=>{let live=true;api('me').then(r=>{if(live){setAccount(r.account);setPhase(r.phase);}}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[]);
+  const [account,setAccount]=useState(undefined),[displayPhase,setPhase]=useState('A'),[error,setError]=useState(''),[busy,setBusy]=useState(false);
+  useEffect(()=>{let live=true;api('me').then(r=>{if(live){setAccount(r.account);setPhase(r.phase);phase=r.phase;}}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[]);
   async function logout(){setBusy(true);try{await api('logout',{});location.replace('/login');}catch(e){setError(e.message);setBusy(false);}}
-  return <><header><strong>SHHS Post</strong><span>学校账号服务</span>{account&&<button className="secondary" disabled={busy} onClick={logout}>退出登录</button>}</header><main className="auth-main">
+  return <><header><strong>SHHS Post</strong><span>学校账号服务</span><a href="/account">返回工作台</a>{account&&<button className="secondary" disabled={busy} onClick={logout}>退出登录</button>}</header><main className="auth-main">
     {error&&<p role="alert" className="notice">{error}</p>}
     {account===undefined?<p>正在读取账号信息…</p>:!account?<Credentials/>:location.pathname==='/change-password'||account.must_change_password?<Credentials account={account}/>:location.pathname==='/admin/accounts'&&account.role==='organizer_admin'?<Admin/>:<section className="auth-panel"><h1>账号已就绪</h1><p>{account.username} · {account.role==='school'?'学校账号':'活动管理员'}</p><p>Phase A 仅启用账号服务，尚未接入学校物流工作台。</p><a href="/change-password">修改密码</a>{account.role==='organizer_admin'&&<p><a href="/admin/accounts">管理学校账号</a></p>}</section>}
-  </main><footer>{phase==='A'?'Phase A · 独立认证验证环境，不提供物流操作':'B1 · 学校工作台已接入；管理员业务功能将在 B2 提供'}</footer></>;
+  </main><footer>{displayPhase==='A'?'Phase A · 独立认证验证环境，不提供物流操作':'B2 · 统一审计与提交协调；尚未批准生产部署'}</footer></>;
 }
 function Credentials({account}){
   const [error,setError]=useState(''),[busy,setBusy]=useState(false);
@@ -44,7 +45,7 @@ function Admin(){
   useEffect(()=>{const clear=()=>{if(document.hidden)setSecret(null);};document.addEventListener('visibilitychange',clear);const timer=setTimeout(()=>setSecret(null),300000);return()=>{clearTimeout(timer);document.removeEventListener('visibilitychange',clear);};},[secret]);
   async function perform(path,body){setBusy(true);setError('');try{const r=await api(path,body);setSecret(r.temporary_password?{username:r.account.username,password:r.temporary_password}:null);setConfirmation(null);setRevision(v=>v+1);}catch(e){setError(e.message);}finally{setBusy(false);}}
   const locked=busy||Boolean(secret);
-  return <><div className="auth-title"><h1>学校账号管理</h1><a href="/change-password">修改我的密码</a></div><p className="muted">账号绑定现有学校名单。管理员不具备物流代操作入口。</p>
+  return <><div className="auth-title"><h1>学校账号管理</h1><a href="/change-password">修改我的密码</a></div><p className="muted">账号绑定现有学校名单。B2 管理员可在独立工作台办理有审计的业务操作。</p>
     {error&&<p className="notice" role="alert">{error}</p>}
     {secret&&<section className="auth-panel auth-secret" aria-label="一次性临时密码"><h2>请安全交付临时密码</h2><p>账号：{secret.username}</p><p className="auth-password">{secret.password}</p><p>仅本次显示；关闭、离开页面或切换到后台后清除，最多保留 5 分钟。首次登录必须改密。</p><button onClick={()=>setSecret(null)}>已保存，关闭</button></section>}
     <section className="auth-panel"><h2>新增学校账号</h2><form className="auth-create" onSubmit={e=>{e.preventDefault();const f=e.currentTarget,d=new FormData(f);perform('admin/accounts',{username:d.get('username'),school_id:d.get('school_id')});f.reset();}}><label>所属学校<select name="school_id" required disabled={locked}><option value="">请选择学校</option>{schools.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label><label>用户名<input name="username" required maxLength={64} disabled={locked} autoComplete="off"/><small>3–64 位字母、数字、点、下划线或短横线</small></label><button disabled={locked}>创建并生成临时密码</button></form></section>

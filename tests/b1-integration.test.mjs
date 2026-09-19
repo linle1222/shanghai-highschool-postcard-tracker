@@ -16,21 +16,23 @@ import {createApplication} from '../lib/web/application.mjs';
 import {PreviewTokens} from '../lib/web/preview.mjs';
 import {publicView,workbenchView} from '../lib/web/views.mjs';
 import {applicationConfig,loadStore} from '../lib/web/runtime.mjs';
+import {Coordinator} from '../lib/operations/coordinator.mjs';
 
 let passwords,passwordHash;
 before(async()=>{passwords=await createPasswordHasher();passwordHash=await passwords.hash('B1 synthetic fixture password!');});
 function synthetic(){const s=seed();s.schools=s.schools.map((x,i)=>({...x,name:`合成测试学校 ${i+1}`}));return s;}
 async function fixture(t,{secure=false}={}){
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'shhs-b1-')),file=path.join(dir,'state.json'),db=path.join(dir,'auth.sqlite');
-  fs.writeFileSync(file,JSON.stringify(synthetic()));const storage=new AuthStorage(db),store=loadStore(file);let now=Date.now();
+  fs.writeFileSync(file,JSON.stringify(synthetic()));const storage=new AuthStorage(db);let now=Date.now(),failSave=false;
+  const coordinator=new Coordinator({file,database:db,now:()=>now,fault:stage=>{if(failSave&&stage==='before_prepare')throw Error('SECRET_DISK_PATH');}});
+  const store={get:()=>coordinator.state}; // Deliberately mutable synthetic fixture for existing stale-view tests.
   const service=new AuthService(storage,passwords,{schools:()=>store.get().schools,now:()=>now});
   const previews=new PreviewTokens({now:()=>now});
   const config=authConfig(secure?{PUBLIC_ORIGIN:'https://test.invalid',TRUSTED_PROXY_IPS:'127.0.0.1'}:{PUBLIC_ORIGIN:'http://127.0.0.1',AUTH_ALLOW_HTTP:'true'});
-  let failSave=false;
-  const makeHandler=()=>createApplication({service,config,store:{get:store.get,save:s=>{if(failSave)throw Error('SECRET_DISK_PATH');store.save(s);}},previews,renderPage:()=>'<main>synthetic app</main>',renderAuth:()=>'<main>synthetic auth</main>',serveAsset:p=>p==='/assets/safe.js'?'/* synthetic */':null});
+  const makeHandler=()=>createApplication({service,config,coordinator,previews,renderPage:()=>'<main>synthetic app</main>',renderAuth:()=>'<main>synthetic auth</main>',serveAsset:p=>p==='/assets/safe.js'?'/* synthetic */':null});
   let handler=makeHandler();const server=http.createServer((req,res)=>handler(req,res));await new Promise(r=>server.listen(0,'127.0.0.1',r));
   const origin=`http://127.0.0.1:${server.address().port}`;config.origin=secure?origin.replace('http:','https:'):origin;config.host=new URL(origin).host;
-  t.after(async()=>{await new Promise(r=>{server.close(r);server.closeAllConnections();});storage.close();assert.equal(path.dirname(dir),path.resolve(os.tmpdir()));fs.rmSync(dir,{recursive:true,force:true});});
+  t.after(async()=>{await new Promise(r=>{server.close(r);server.closeAllConnections();});await coordinator.close();storage.close();assert.equal(path.dirname(dir),path.resolve(os.tmpdir()));fs.rmSync(dir,{recursive:true,force:true});});
   function account(school='yg',{role='school',mustChange=false}={}){
     const id=randomUUID();storage.createAccount({id,username:'u'+id,password_hash:passwordHash,school_id:role==='school'?school:null,role,created_at:now});
     if(!mustChange)storage.setPassword(id,passwordHash,false,now);
@@ -38,10 +40,18 @@ async function fixture(t,{secure=false}={}){
   }
   function loginToken(id){const token=sessionToken(),a=storage.accountById(id);storage.addSession(hashToken(token),id,a.credential_version,now,now+7*86400000);return token;}
   async function request(url,{token,body,headers={},method=body===undefined?'GET':'POST'}={}){
+    // B2 requires a reviewed credential for existing correction/registration
+    // routes. Adapt only the fixture transport; original B1 assertions stay.
+    if(token&&body?.command&&!body.previewToken&&
+      (url==='/api/route-maintenance'||url==='/api/action'&&['retract','exclude'].includes(body.command.action))){
+      const proof=await request('/api/workbench/operations/preview',{token,body:{command:body.command},headers});
+      if(proof.status!==200)return proof;
+      body={...body,previewToken:proof.data.previewToken,requestId:proof.data.requestId,confirmed:true};
+    }
     const response=await fetch(origin+url,{method,redirect:'manual',headers:{...(secure?{Host:config.host,'X-Forwarded-Proto':'https'}:{}),...(body===undefined?{}:{Origin:config.origin,'Content-Type':'application/json'}),...(token?{Cookie:`${secure?'__Host-shhs_session':'shhs_dev_session'}=${token}`} :{}),...headers},...(body===undefined?{}:{body:JSON.stringify(body)})});
     const raw=await response.text();let data;try{data=JSON.parse(raw);}catch{data=raw;}return {status:response.status,data,headers:response.headers,raw};
   }
-  return {dir,file,db,store,storage,service,previews,config,account,loginToken,request,advance:ms=>now+=ms,failSave:()=>failSave=true,restart:()=>{previews.tokens.clear();handler=makeHandler();}};
+  return {dir,file,db,store,storage,service,previews,config,account,loginToken,request,advance:ms=>now+=ms,failSave:()=>failSave=true,restart:()=>{previews.tokens.clear();coordinator.previews.clear();handler=makeHandler();}};
 }
 const command=(from='yg',to='杨浦')=>({action:'fact',cycle:'2026',batch:'首批',occurred_at:'2026-09-18',note:'PRIVATE_NOTE',reportMissing:false,fromNode:`school:2026:${from}`,toNode:`sorting:2026:${to}`});
 async function preview(f,a,c=command()){const r=await f.request('/api/preview',{token:a.token,body:{command:c}});assert.equal(r.status,200,JSON.stringify(r.data));return r.data;}

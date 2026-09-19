@@ -2,6 +2,8 @@ import React,{useState,useEffect,useRef} from 'react';
 import {createRoot} from 'react-dom/client';
 import QRCode from 'qrcode';
 import SchoolWorkspace from './SchoolWorkspace.jsx';
+import AdminWorkspace from './AdminWorkspace.jsx';
+import {useSchoolReview} from './SchoolOperationReview.jsx';
 import './style.css';
 
 async function api(path,body){const r=await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});const value=await r.json();if(!r.ok){const error=Error(value.error);error.status=r.status;error.code=value.code;throw error;}return value;}
@@ -22,7 +24,7 @@ function Query({s,actor,onOpen}){
 }
 function EventLog({s,run}){return <section className="log"><h2>本校最近操作</h2>{!s.activity.length?<p className="muted">尚无操作记录</p>:s.activity.slice().reverse().map(e=><div className="logrow" key={e.id}><div><strong>{e.kind==='send'?'已发出':'已接收'} · {e.batch}{!e.active?' · 已撤销或替代':''}</strong><small>实际：{e.occurred_at} / 录入：{new Date(e.recorded_at).toLocaleString('zh-CN')} · {e.members.join('、')}</small><small>{e.note}</small>{e.inclusion&&<><small>自动符合：{e.inclusion.automatic.join('、')||'无'}；人工排除：{e.inclusion.excluded.join('、')||'无'}</small>{e.inclusion.manual.map(m=><small key={m.route}>人工纳入：{m.route}；原缺少：{m.missingPrerequisites.map(p=>p.label).join('、')}</small>)}</>}</div>{e.active&&<div><button className="secondary" onClick={()=>run({action:'retract',cycle:s.cycle,target:e.id})}>撤销</button><details><summary>排除部分邮路</summary>{e.members.map(id=><button className="secondary" key={id} onClick={()=>run({action:'exclude',cycle:s.cycle,target:e.id,exclude:[id]})}>排除 {id}</button>)}</details></div>}</div>)}</section>;}
 function App(){
- const [s,setS]=useState(null),[work,setWork]=useState(null),[account,setAccount]=useState(null),[tab,setTab]=useState(location.pathname==='/workbench'?'work':'query'),[message,setMessage]=useState(''),[focus,setFocus]=useState(null);
+ const [s,setS]=useState(null),[work,setWork]=useState(null),[account,setAccount]=useState(null),[tab,setTab]=useState(location.pathname==='/admin'?'admin':location.pathname==='/workbench'?'work':'query'),[message,setMessage]=useState(''),[focus,setFocus]=useState(null);
  const generation=useRef(0),loading=useRef(false),identity=useRef(null);
  const clearPrivate=()=>{generation.current++;identity.current=null;setAccount(null);setWork(null);setFocus(null);};
  async function reload(){
@@ -43,7 +45,10 @@ function App(){
  }
  useEffect(()=>{reload();const timer=setInterval(reload,3000);return()=>{clearInterval(timer);generation.current++;};},[]);
  async function staffApi(path,body){try{return await api(path,body);}catch(e){if(e.status===401||e.code==='PASSWORD_CHANGE_REQUIRED'){clearPrivate();setTab('query');}throw e;}}
+ const review=useSchoolReview(staffApi,reload);
+ useEffect(()=>{review.cancel();},[account?.id]);
  async function run(command,receipt={}){
+   if(command.action!=='fact'){const result=await review.save('action',command);if(result)setMessage(result.message||'操作已完成');return result;}
    try{const r=await staffApi('action',{command,...receipt});setMessage(r.message);await reload();return r;}
    catch(e){
      if(receipt.requestId&&(!e.status||e.status>=500)){
@@ -54,6 +59,6 @@ function App(){
  }
  async function logout(){try{await api('auth/logout',{});}catch(e){setMessage(e.message);}finally{clearPrivate();setTab('query');}}
  if(!s)return <main><p role="status">{message||'正在加载邮路…'}</p></main>;
- return <><header><strong>上海高中明信片邮路追踪</strong><nav><button className={tab==='query'?'active':''} onClick={()=>setTab('query')}>邮路查询</button>{account?.role==='school'&&<button className={tab==='work'?'active':''} onClick={()=>setTab('work')}>学校工作台</button>}{account?.role==='organizer_admin'&&<a href="/admin/accounts">账号管理</a>}</nav></header><main><div className="identity"><span>{s.cycle} 届</span>{account?<span>{account.username} · {account.role==='school'?names(s,account.school_id):'组织管理员'} <a href="/change-password">修改密码</a> <button className="secondary" onClick={logout}>退出登录</button></span>:<a href="/login">工作人员登录</a>}</div>{message&&<div role="status" className="notice">{message}<button className="dismiss" onClick={()=>setMessage('')}>关闭</button></div>}{tab==='query'?<Query s={s} actor={account?.role==='school'?account.school_id:'public'} onOpen={id=>{setFocus(id);setTab('work');}}/>:work&&account?.role==='school'?<SchoolWorkspace key={account.id+':'+(focus||'all')} s={work} actor={account.school_id} run={run} api={staffApi} EventLog={EventLog} routeFocus={focus} reload={reload}/>:<p className="notice">{account?'正在加载本校工作台…':'请先登录学校账号。'} <a href="/login">前往登录</a></p>}</main><footer>SHHS Post · 邮路进度仅供参考</footer></>;
+ return <><header><strong>上海高中明信片邮路追踪</strong><nav><button className={tab==='query'?'active':''} onClick={()=>setTab('query')}>邮路查询</button>{account?.role==='school'&&<button className={tab==='work'?'active':''} onClick={()=>setTab('work')}>学校工作台</button>}{account?.role==='organizer_admin'&&<><button className={tab==='admin'?'active':''} onClick={()=>setTab('admin')}>管理员工作台</button><a href="/admin/accounts">账号管理</a></>}</nav></header><main><div className="identity"><span>{s.cycle} 届</span>{account?<span>{account.username} · {account.role==='school'?names(s,account.school_id):'组织管理员'} <a href="/change-password">修改密码</a> <button className="secondary" onClick={logout}>退出登录</button></span>:<a href="/login">工作人员登录</a>}</div>{message&&<div role="status" className="notice">{message}<button className="dismiss" onClick={()=>setMessage('')}>关闭</button></div>}{account?.role==='school'&&review.dialog}{tab==='admin'&&account?.role==='organizer_admin'?<AdminWorkspace key={account.id} api={staffApi}/>:tab==='query'?<Query s={s} actor={account?.role==='school'?account.school_id:'public'} onOpen={id=>{setFocus(id);setTab('work');}}/>:work&&account?.role==='school'?<SchoolWorkspace key={account.id+':'+(focus||'all')} s={work} actor={account.school_id} run={run} api={staffApi} EventLog={EventLog} routeFocus={focus} reload={reload}/>:<p className="notice">{account?'正在加载本校工作台…':'请先登录学校账号。'} <a href="/login">前往登录</a></p>}</main><footer>SHHS Post · 邮路进度仅供参考</footer></>;
 }
 createRoot(document.getElementById('root')).render(<App/>);

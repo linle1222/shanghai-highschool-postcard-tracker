@@ -1,4 +1,5 @@
 import React,{useState} from 'react';
+import {useSchoolReview} from './SchoolOperationReview.jsx';
 
 function RegistrationRow({route,s,save,busy}){
   const [edit,setEdit]=useState(null),[confirm,setConfirm]=useState(false);
@@ -20,22 +21,25 @@ function RegistrationRow({route,s,save,busy}){
         <button disabled={busy} onClick={async()=>{if(await save({action:'deactivate',route:route.id,confirmed:true,expectedRecord:snapshot()}))setConfirm(false);}}>确认停用</button>
         <button className="secondary" disabled={busy} onClick={()=>setConfirm(false)}>暂不停用</button>
       </div>:<button className="secondary" disabled={busy} onClick={()=>setConfirm(true)}>停用误登记</button>)}
+      {!route.active&&<button className="secondary" disabled={busy} onClick={()=>save({action:'reactivate',route:route.id,confirmed:true,expectedRecord:snapshot()})}>重新启用登记</button>}
     </div>
   </li>;
 }
 
 export default function RouteMaintenance({s,actor,api,reload}){
+  const review=useSchoolReview(api,reload);
   const [to,setTo]=useState(''),[count,setCount]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[error,setError]=useState('');
   const school=s.schools.find(x=>x.id===actor);
   const routes=s.routes.filter(r=>r.cycle===s.cycle&&r.from===actor);
   const targets=s.schools.filter(x=>x.id!==actor&&!routes.some(r=>r.to===x.id));
   async function save(command){
     setBusy(true);setMessage('');setError('');
-    try{const result=await api('route-maintenance',{command:{...command,cycle:s.cycle}});await reload();setMessage(result.message);return true;}
+    try{const result=await review.save('route-maintenance',{...command,cycle:s.cycle});if(!result)return false;setMessage(result.message||'操作已完成');return true;}
     catch(e){setError(e.message);return false;}finally{setBusy(false);}
   }
   if(!school)return <p className="notice">请使用学校账号登录；本入口仅维护本校寄出的登记。</p>;
   return <div className="school-maintenance"><h1>本届邮路维护</h1>
+    {review.dialog}
     <p className="muted">{school.name} · {s.cycle} 届 · 本校寄出登记</p>
     <p className="school-note">申报张数仅为当前登记资料，不代表已分装、已发出或已接收。寄往本校的邮路由寄件学校登记，本校只读查看。误登记统一停用，不物理删除。</p>
     {message&&<p role="status" className="notice">{message}</p>}{error&&<p role="alert" className="notice">{error}</p>}

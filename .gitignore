@@ -18,3 +18,8 @@ auth-backups/
 *.pem
 *.p12
 *.pfx
+
+# B2 runtime claims and retained partial commit evidence
+*.writer-lock/
+*.recovery-lock/
+.operation-*.tmp

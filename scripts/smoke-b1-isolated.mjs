@@ -24,7 +24,7 @@ try{
   const origin=`http://127.0.0.1:${port}`;
   const env={...process.env,NODE_ENV:'test',PUBLIC_ORIGIN:origin,AUTH_ALLOW_HTTP:'true',DEV_SIMULATION:'false',TRUSTED_PROXY_IPS:'',PORT:String(port),AUTH_DB_PATH:db,LOGISTICS_STATE_PATH:file};
   child=spawn(process.execPath,['server.mjs'],{cwd:root,env,stdio:['ignore','pipe','pipe'],windowsHide:true});
-  await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('B1 startup timeout')),15000);child.once('error',e=>{clearTimeout(timer);reject(e);});child.once('exit',code=>{clearTimeout(timer);reject(Error(`B1 exited before ready: ${code}`));});child.stdout.on('data',chunk=>{if(String(chunk).includes('SHHS Post B1:')){clearTimeout(timer);resolve();}});});
+  await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('B1 regression startup timeout')),15000);child.once('error',e=>{clearTimeout(timer);reject(e);});child.once('exit',code=>{clearTimeout(timer);reject(Error(`B1 regression exited before ready: ${code}`));});child.stdout.on('data',chunk=>{if(/SHHS Post B[12]:/.test(String(chunk))){clearTimeout(timer);resolve();}});});
   let cookie='';
   async function request(url,body){const response=await fetch(origin+url,{redirect:'manual',headers:{Cookie:cookie,...(body?{Origin:origin,'Content-Type':'application/json'}:{})},...(body?{method:'POST',body:JSON.stringify(body)}:{})});return response;}
   const initial=fs.readFileSync(file);
