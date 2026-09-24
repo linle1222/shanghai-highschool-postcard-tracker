@@ -1,0 +1,20 @@
+// Disposable, loopback-only demo. Never imports any existing runtime data.
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {randomUUID} from 'node:crypto';
+import {AuthStorage} from '../lib/auth/storage.mjs';
+import {createPasswordHasher} from '../lib/auth/passwords.mjs';
+import {seed} from '../lib/engine.mjs';
+const [dir,nonce]=process.argv.slice(2);
+if(!dir||path.dirname(path.resolve(dir))!==path.resolve(os.tmpdir())||!path.basename(dir).startsWith('shhs-b3-demo-')||!nonce)throw Error('Expected unique temporary demo directory');
+const file=path.join(dir,'state.json'),database=path.join(dir,'auth.sqlite');
+if(fs.existsSync(file)||fs.existsSync(database))throw Error('Refusing to reuse runtime data');
+const state=seed();state.schools.forEach((s,i)=>s.name=`合成演示学校 ${i+1}（${s.id}）`);fs.writeFileSync(file,JSON.stringify(state),{flag:'wx',mode:0o600});
+const storage=new AuthStorage(database),hasher=await createPasswordHasher(),password=await hasher.hash('Demo-only-Postcard-2026!');
+for(const [username,role,school_id] of [['demo-admin','organizer_admin',null],['demo-school','school','yg'],['demo-sorting','school','kj']]){const id=randomUUID();storage.createAccount({id,username,role,school_id,password_hash:password,created_at:Date.now()});storage.setPassword(id,password,false,Date.now());}storage.close();
+Object.assign(process.env,{NODE_ENV:'test',PUBLIC_ORIGIN:'http://127.0.0.1:5187',PORT:'5187',AUTH_ALLOW_HTTP:'true',DEV_SIMULATION:'false',TRUSTED_PROXY_IPS:'',LOGISTICS_READ_ONLY:'false',LOGISTICS_STATE_PATH:file,AUTH_DB_PATH:database});
+await import('../server.mjs');
+const timer=setInterval(()=>{const stop=path.join(dir,'stop');if(fs.existsSync(stop)&&fs.readFileSync(stop,'utf8').trim()===nonce){clearInterval(timer);process.emit('SIGTERM');}},500);
+timer.unref();
+console.log('B3 disposable synthetic demo: http://127.0.0.1:5187/');

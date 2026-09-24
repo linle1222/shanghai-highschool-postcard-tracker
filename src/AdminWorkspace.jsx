@@ -2,6 +2,7 @@ import React,{useEffect,useState,useRef} from 'react';
 import {workbenchOptions} from './workbench-options.mjs';
 import {foldedIndices} from '../lib/logistics.mjs';
 import './school-dashboard.css';
+import AdminOverrides from './AdminOverrides.jsx';
 
 const names=(s,id)=>s.schools.find(x=>x.id===id)?.name||id||'历史归属未知';
 const titles={fact:'补录交接',retract:'撤销事实',exclude:'排除邮路',create:'新增登记',updateCount:'修改张数',deactivate:'停用登记',reactivate:'重新启用'};
@@ -30,8 +31,9 @@ export default function AdminWorkspace({api}){
   async function inspect(resource,id){try{setDetail(await api('admin/'+resource+'/'+id));}catch(e){setError(e.message);}}
   if(!catalog)return <p role="status">{error||'正在加载管理员工作台…'}</p>;
   const writable=catalog.health.writable;
-  return <div className="school-workspace"><h1>组织管理员工作台</h1><p className="school-note">实际操作账号保持管理员身份；补录明确记录业务学校。只允许修改 {catalog.cycle} 届，历史记录只读。人工展示调整不在 B2 范围内。</p>
-    <nav className="school-subnav" aria-label="管理员工作台导航">{[['overview','全站概览'],['routes','邮路与登记'],['facts','事实与纠错'],['batches','批次查询'],['record','应急补录'],['operations','操作审计']].map(([id,label])=><button key={id} disabled={busy} className={page===id?'active':''} onClick={()=>{setPage(id);setOffset(0);setDetail(null);}}>{label}</button>)}<a href="/admin/accounts">账号管理</a></nav>
+  return <div className="school-workspace"><h1>组织管理员工作台</h1><p className="school-note">实际操作账号保持管理员身份；补录明确记录业务学校。只允许修改 {catalog.cycle} 届，历史记录只读。人工调整只改变展示。</p>
+    <nav className="school-subnav" aria-label="管理员工作台导航">{[['overview','全站概览'],['routes','邮路与登记'],['facts','事实与纠错'],['batches','批次查询'],['record','应急补录'],['overrides','人工展示调整'],['operations','操作审计']].map(([id,label])=><button key={id} disabled={busy} className={page===id?'active':''} onClick={()=>{setPage(id);setOffset(0);setDetail(null);}}>{label}</button>)}<a href="/admin/accounts">账号管理</a></nav>
+    {page==='overrides'&&<AdminOverrides api={api} cycle={catalog.cycle} writable={writable}/>}
     {!writable&&<p className="notice">物流写入暂停。只读数据为最后已核验提交；请停止服务后使用受限工具核验，不能在网页解锁。</p>}
     {error&&<p role="alert" className="notice">{error}</p>}{message&&<p role="status" className="notice">{message}</p>}
     <button className="secondary" disabled={busy} onClick={()=>setRevision(v=>v+1)}>刷新只读信息</button>
@@ -41,10 +43,10 @@ export default function AdminWorkspace({api}){
     {page==='facts'&&<ul className="school-route-list">{rows.map(e=><li key={e.id}><div><h3>{e.type==='fact'?`${names(catalog,e.actor)} · ${e.kind==='send'?'发出':'接收'} · ${e.batch}`:'撤销记录'}</h3><p>{e.occurred_at||'—'} · {e.effective?'有效事实':'历史记录'}</p><small>{e.note}</small><button className="secondary" onClick={()=>inspect('facts',e.id)}>查看事实详情</button></div>{e.type==='fact'&&e.effective&&e.cycle===catalog.cycle&&<Correction fact={e} add={add} disabled={busy||!writable}/>}</li>)}</ul>}
     {page==='batches'&&<ul className="school-route-list">{rows.map(b=><li key={b.batch}><div><h3>{b.batch}</h3><p>{b.routes} 条邮路 · {b.effectiveFacts} 项有效事实／{b.facts} 项历史事实</p><small>同名批次不等于同一交接事实。纠错必须选择具体记录。</small></div><button className="secondary" onClick={()=>{setBatch(b.batch);setPage('facts');setOffset(0);}}>查看相关事实</button></li>)}</ul>}
     {page==='record'&&<FactBuilder catalog={catalog} api={api} add={add} items={items} reason={reason} evidence={evidence} disabled={busy||!writable}/>}
-    {page==='operations'&&<ul className="school-route-list">{rows.map(o=><li key={o.id}><div><h3>{o.reason}</h3><p>{o.created_at} · {o.status==='committed'?'已完成':o.status==='cancelled'?'核验未应用，已取消':'等待恢复核验'} · {o.changed?'数据变更':'无变化'}</p><small>实际账号：{o.account_username||o.account_id}</small></div><button className="secondary" onClick={()=>inspect('operations',o.id)}>审计详情</button></li>)}</ul>}
+    {page==='operations'&&<ul className="school-route-list">{rows.map(o=><li key={o.id}><div><h3>{o.reason}</h3><p>{o.created_at} · {o.status==='committed'?'已完成':o.status==='cancelled'?'核验未应用，已取消':'等待恢复核验'} · {o.category==='display'?'人工展示调整（物流未变）':o.changed?'物流数据变更':'物流无变化'}</p><small>实际账号：{o.account_username||o.account_id}</small></div><button className="secondary" onClick={()=>inspect('operations',o.id)}>审计详情</button></li>)}</ul>}
     {['routes','facts','batches','operations'].includes(page)&&<div className="actions"><button className="secondary" disabled={offset===0} onClick={()=>setOffset(Math.max(0,offset-50))}>上一页</button><span>共 {total} 条</span><button className="secondary" disabled={offset+50>=total} onClick={()=>setOffset(offset+50)}>下一页</button></div>}
     {detail&&<Detail value={detail} catalog={catalog} onClose={()=>setDetail(null)}/>}
-    <section className="preview"><h2>待提交计划 · {items.length} / 100 项</h2><p>加入计划不代表已提交。全部项目校验成功后一次写入；任一失败则整批不提交。</p>
+    <section className="preview" hidden={page==='overrides'}><h2>待提交计划 · {items.length} / 100 项</h2><p>加入计划不代表已提交。全部项目校验成功后一次写入；任一失败则整批不提交。</p>
       <ol>{items.map((item,i)=><li key={i}>{i+1}. {titles[item.command.action]||titles[item.type]} · {names(catalog,item.businessSchool)} {item.command.batch||item.command.route||''} <button className="secondary" disabled={busy} onClick={()=>setItems(items.filter((_,j)=>i!==j))}>移除</button>{i>0&&<button className="secondary" disabled={busy} onClick={()=>{const next=[...items];[next[i-1],next[i]]=[next[i],next[i-1]];setItems(next);}}>上移</button>}</li>)}</ol>
       <div className="formgrid"><label>操作原因（必填）<input value={reason} disabled={busy} onChange={e=>setReason(e.target.value)} maxLength={2000}/></label><label>核实／补录依据（补录必填）<input value={evidence} disabled={busy} onChange={e=>setEvidence(e.target.value)} maxLength={4000}/></label></div>
       <button className="secondary" disabled={busy||!writable||!items.length||!reason.trim()} onClick={prepare}>预览整个计划</button>

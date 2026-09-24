@@ -23,3 +23,4 @@ auth-backups/
 *.writer-lock/
 *.recovery-lock/
 .operation-*.tmp
+.b3-demo.json
