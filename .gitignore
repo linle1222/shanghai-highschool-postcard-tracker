@@ -24,3 +24,4 @@ auth-backups/
 *.recovery-lock/
 .operation-*.tmp
 .b3-demo.json
+*.number-ledger

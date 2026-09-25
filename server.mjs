@@ -15,7 +15,7 @@ try{
   const config=applicationConfig();loadStore(config.statePath); // Existing structure validation only.
   const page=fs.readFileSync(path.join(root,'dist/index.html'),'utf8'),auth=fs.readFileSync(path.join(root,'dist/auth.html'),'utf8');
   storage=new AuthStorage(config.databasePath,{existingOnly:true});
-  coordinator=new Coordinator({file:config.statePath,database:config.databasePath,readOnly:config.readOnly});
+  coordinator=new Coordinator({file:config.statePath,database:config.databasePath,readOnly:config.readOnly,concurrency:config.concurrency});
   const service=new AuthService(storage,await createPasswordHasher(),{schools:()=>coordinator.get().schools.map(s=>({id:s.id,name:s.name})),sessionMs:config.sessionMs});
   const handler=createApplication({service,config,coordinator,renderPage:()=>page,renderAuth:()=>auth,serveAsset:p=>{
     const file=path.join(root,'dist/assets',path.basename(p));return fs.existsSync(file)?fs.readFileSync(file):null;

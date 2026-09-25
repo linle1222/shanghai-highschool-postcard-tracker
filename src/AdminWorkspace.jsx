@@ -12,6 +12,7 @@ export default function AdminWorkspace({api}){
   const [catalog,setCatalog]=useState(null),[page,setPage]=useState('overview'),[rows,setRows]=useState([]),[total,setTotal]=useState(0),[offset,setOffset]=useState(0),[filter,setFilter]=useState(''),[cycle,setCycle]=useState(''),[batch,setBatch]=useState('');
   const [items,setItems]=useState([]),[reason,setReason]=useState(''),[evidence,setEvidence]=useState(''),[proof,setProof]=useState(null),[confirmed,setConfirmed]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState(''),[revision,setRevision]=useState(0),[detail,setDetail]=useState(null),[recovery,setRecovery]=useState(null);
   const plan={items,reason,evidence: evidence||undefined};
+  const previewRequest=useRef(null);
   useEffect(()=>{let live=true;api('admin/workbench').then(x=>{if(live)setCatalog(x);}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};},[revision]);
   useEffect(()=>{
     if(!['routes','facts','batches','operations'].includes(page))return;
@@ -19,13 +20,13 @@ export default function AdminWorkspace({api}){
     const q=new URLSearchParams({offset,limit:50});if(page!=='operations'){if(cycle)q.set('cycle',cycle);if(filter)q.set(page==='routes'?'from':'school',filter);if(batch&&page!=='routes')q.set('batch',batch);}
     api('admin/'+page+'?'+q).then(x=>{if(live){setRows(x.items);setTotal(x.total??x.items.length);}}).catch(e=>{if(live)setError(e.message);});return()=>{live=false;};
   },[page,filter,cycle,batch,offset,revision]);
-  useEffect(()=>{setProof(null);setConfirmed(false);},[JSON.stringify(plan)]);
+  useEffect(()=>{setProof(null);setConfirmed(false);previewRequest.current=null;},[JSON.stringify(plan)]);
   const add=item=>{if(items.length>=100){setError('每次最多 100 项');return;}setItems(v=>[...v,item]);setMessage('已加入待提交计划，尚未写入物流事实。');};
-  async function prepare(){setBusy(true);setError('');try{setProof(await api('admin/operations/preview',{plan}));setConfirmed(false);}catch(e){setProof(null);setError(e.message);}finally{setBusy(false);}}
+  async function prepare(){setBusy(true);setError('');previewRequest.current ||= crypto.randomUUID();try{setProof(await api('admin/operations/preview',{plan,requestId:previewRequest.current}));setConfirmed(false);}catch(e){setProof(null);setError(e.message);if(e.status===409)previewRequest.current=null;}finally{setBusy(false);}}
   async function submit(){
     setBusy(true);setError('');
     try{const result=await api('admin/operations/commit',{plan,previewToken:proof.previewToken,requestId:proof.requestId,confirmed});setMessage(result.message);setItems([]);setProof(null);setRevision(v=>v+1);}
-    catch(e){setError(e.message);if(e.status===409)setProof(null);}
+    catch(e){setError(e.message);if(e.status===409){setProof(null);previewRequest.current=null;}}
     finally{setBusy(false);}
   }
   async function inspect(resource,id){try{setDetail(await api('admin/'+resource+'/'+id));}catch(e){setError(e.message);}}
@@ -50,7 +51,7 @@ export default function AdminWorkspace({api}){
       <ol>{items.map((item,i)=><li key={i}>{i+1}. {titles[item.command.action]||titles[item.type]} · {names(catalog,item.businessSchool)} {item.command.batch||item.command.route||''} <button className="secondary" disabled={busy} onClick={()=>setItems(items.filter((_,j)=>i!==j))}>移除</button>{i>0&&<button className="secondary" disabled={busy} onClick={()=>{const next=[...items];[next[i-1],next[i]]=[next[i],next[i-1]];setItems(next);}}>上移</button>}</li>)}</ol>
       <div className="formgrid"><label>操作原因（必填）<input value={reason} disabled={busy} onChange={e=>setReason(e.target.value)} maxLength={2000}/></label><label>核实／补录依据（补录必填）<input value={evidence} disabled={busy} onChange={e=>setEvidence(e.target.value)} maxLength={4000}/></label></div>
       <button className="secondary" disabled={busy||!writable||!items.length||!reason.trim()} onClick={prepare}>预览整个计划</button>
-      {proof&&<><h3>整批影响预览</h3>{proof.items.map((x,i)=><div key={i}><p>第 {i+1} 项：{x.message}</p>{x.rows.length>0&&<small>匹配 {x.rows.length} 条；满足前置 {x.rows.filter(r=>r.eligible).length} 条；前置不足 {x.rows.filter(r=>r.overrideable).length} 条</small>}{x.members.map((m,j)=><small key={j}>本项纳入：{m.members.join('、')||'无'}；人工排除：{m.excluded.join('、')||'无'}</small>)}</div>)}<label className="check"><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/>我已核对业务主体、顺序及整批影响，确认实际情况与上述计划一致。</label><button disabled={busy||!confirmed||!writable} onClick={submit}>{busy?'正在提交…':'确认整个计划'}</button></>}
+      {proof&&<><h3>整批影响预览</h3>{proof.items.map((x,i)=><div key={i}><p>第 {i+1} 项：{x.message}{x.command?.action==='create'&&` · 预留编号 ${x.route.code}（${x.route.id}），取消后不复用`}</p>{x.rows.length>0&&<small>匹配 {x.rows.length} 条；满足前置 {x.rows.filter(r=>r.eligible).length} 条；前置不足 {x.rows.filter(r=>r.overrideable).length} 条</small>}{x.members.map((m,j)=><small key={j}>本项纳入：{m.members.join('、')||'无'}；人工排除：{m.excluded.join('、')||'无'}</small>)}</div>)}<label className="check"><input type="checkbox" checked={confirmed} disabled={busy} onChange={e=>setConfirmed(e.target.checked)}/>我已核对业务主体、顺序及整批影响，确认实际情况与上述计划一致。</label><button disabled={busy||!confirmed||!writable} onClick={submit}>{busy?'正在提交…':'确认整个计划'}</button></>}
     </section>
   </div>;
 }

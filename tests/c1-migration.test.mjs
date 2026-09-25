@@ -1,0 +1,20 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {DatabaseSync} from 'node:sqlite';
+import {AuthStorage} from '../lib/auth/storage.mjs';
+import {OperationStorage} from '../lib/auth/operation-storage.mjs';
+import {OperationStorage as B3} from './helpers/legacy-b3-storage.mjs';
+test('C1 migration interruption is atomic; old B3 refuses upgraded evidence/allocator schema',t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),'shhs-c1-migration-')),database=path.join(dir,'auth.sqlite');t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const auth=new AuthStorage(database);auth.createAccount({id:'synthetic',username:'synthetic',role:'organizer_admin',school_id:null,password_hash:'unusable',created_at:0});auth.close();
+ const b3=new B3(database);b3.initialize('synthetic',Buffer.from('{}'));b3.recoveryRecord('synthetic','baseline','synthetic',b3.control().head);b3.close();
+ const source=`import {OperationStorage} from ${JSON.stringify(new URL('../lib/auth/operation-storage.mjs',import.meta.url).href)};new OperationStorage(${JSON.stringify(database)},{c1:true,migrationFault:s=>{if(s==='before_c1_migration_commit')process.exit(87);}});`;
+ const run=spawnSync(process.execPath,['--input-type=module','-e',source],{encoding:'utf8',windowsHide:true});assert.equal(run.status,87,run.stderr);
+ let db=new DatabaseSync(database);assert.deepEqual(db.prepare('SELECT version FROM operation_schema_migrations ORDER BY version').all().map(x=>x.version),[1,2]);assert.equal(db.prepare("SELECT COUNT(*) n FROM sqlite_master WHERE name='route_number_control'").get().n,0);db.close();
+ for(let i=0;i<2;i++){const c1=new OperationStorage(database,{c1:true});c1.close();}assert.throws(()=>new B3(database),/Unknown operation schema/);
+ db=new DatabaseSync(database);assert.deepEqual(db.prepare('SELECT version FROM operation_schema_migrations ORDER BY version').all().map(x=>x.version),[1,2,3]);assert.equal(db.prepare('SELECT COUNT(*) n FROM operation_recovery_log').get().n,1);db.close();
+});
