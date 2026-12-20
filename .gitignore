@@ -25,3 +25,7 @@ auth-backups/
 .operation-*.tmp
 .b3-demo.json
 *.number-ledger
+
+# Private account distribution inputs: never source or release artifacts
+private-input/
+/docs/**/*.xlsx

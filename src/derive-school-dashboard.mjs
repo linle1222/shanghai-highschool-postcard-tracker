@@ -1,5 +1,7 @@
 // Read-only presentation. Reuse existing topology/folding metadata, never project or apply facts.
-import {transferChoices,foldedIndices} from '../lib/logistics.mjs';
+import {foldedIndices} from '../lib/logistics.mjs';
+import {resolveRoutePath,sortingNodes} from '../lib/route-path.mjs';
+import {dashboardTransferChoices as transferChoices} from './dashboard-transfer-choices.mjs';
 const category=(key,label,priority=1)=>({key,label,priority});
 const attention=category('attention','需关注',0);
 const unknown=category('unknown','暂无进度',2);
@@ -42,24 +44,26 @@ export function deriveNextSchoolAction(state,route,projection,actor,choices=tran
   const p=projection?.steps;
   if(!route.active||route.cycle!==state.cycle||missing(p)||conflict(p)||p.at(-1).done)return null;
   const a=state.schools.find(x=>x.id===route.from),b=state.schools.find(x=>x.id===route.to);
-  if(!a||!b||![4,6].includes(p.length)||p[0].school!==route.from||p.at(-1).school!==route.to)return null;
+  if(!a||!b||p[0].school!==route.from||p.at(-1).school!==route.to)return null;
+  let path;try{path=resolveRoutePath(state,route);}catch{return null;}
   // Fail closed for a stale Projection after a configuration change.
-  if(p[1].school!==state.hubs[a.district]||p.at(-2).school!==state.hubs[b.district])return null;
+  if(p.length!==2*path.length+2||path.some((n,j)=>p[2*j+1].school!==n.hostSchool||p[2*j+2].school!==n.hostSchool))return null;
   const folded=new Set(foldedIndices(state,route));
   const i=p.findIndex((step,index)=>!step.done&&!folded.has(index));
   if(i<0||p[i].school!==actor||p.slice(i+1).some(x=>x.done))return null;
   if(!p.slice(0,i).every((step,index)=>step.done||folded.has(index)))return null;
-  const schoolNode=id=>`school:${state.cycle}:${id}`,sortingNode=district=>`sorting:${state.cycle}:${district}`;
+  const schoolNode=id=>`school:${state.cycle}:${id}`;
   let from,to,key,label;
   if(i<2){
-    from=schoolNode(route.from);to=sortingNode(a.district);
+    from=schoolNode(route.from);to=path[0].id;
     key=i===0?'own_send':'sorting_receive';label=i===0?'待本校发出':'待接收本区学校来件';
   }else if(i>=p.length-2){
-    from=sortingNode(b.district);to=schoolNode(route.to);
+    from=path.at(-1).id;to=schoolNode(route.to);
     key=i===p.length-2?'sorting_send':'own_receive';label=i===p.length-2?'待向本区学校发出':'待本校接收确认';
   }else{
-    from=sortingNode(a.district);to=sortingNode(b.district);
-    key=i===2?'district_send':'district_receive';label=i===2?'待跨区发出':'待接收外区来件';
+    const edge=Math.floor((i-2)/2);
+    from=path[edge].id;to=path[edge+1].id;
+    key=i%2===0?'district_send':'district_receive';label=i%2===0?'待跨区发出':'待接收外区来件';
   }
   // Existing node authority must also allow this real handoff; no self-handoffs.
   if(!choices.some(pair=>pair.from.id===from&&pair.to.id===to))return null;
@@ -93,7 +97,7 @@ export function existingRouteFacts(state,routeId){
 
 export function deriveSchoolDashboard(state,actor){
   const school=state.schools.find(x=>x.id===actor);
-  const hubDistricts=school?Object.entries(state.hubs).filter(([district,host])=>host===actor&&school.district===district).map(([district])=>district):[];
+  const hubDistricts=school?(state.pudongTopology?sortingNodes(state).filter(n=>n.hostSchool===actor).map(n=>n.district):Object.entries(state.hubs).filter(([district,host])=>host===actor&&school.district===district).map(([district])=>district)):[];
   const result={school:school?{id:school.id,name:school.name}:null,isHub:hubDistricts.length>0,outgoing:[],incoming:[],sorting:[],related:[],summary:summarize([])};
   if(!school)return result;
   const eventMap=new Map((state.events||[]).map(e=>[e.id,e]));

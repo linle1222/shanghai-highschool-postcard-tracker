@@ -1,4 +1,7 @@
 @echo off
 cd /d "%~dp0"
-node server.mjs
+set "RUNTIME=node_modules\.runtime\node_modules\node-win-x64\bin\node.exe"
+if not exist "%RUNTIME%" set "RUNTIME=node"
+"%RUNTIME%" server.mjs
 pause
+

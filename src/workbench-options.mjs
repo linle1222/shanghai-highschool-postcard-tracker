@@ -14,7 +14,7 @@ export function workbenchOptions(s,actor,operation='',direction='send',object=''
   const pairs=operations.some(x=>x.id===operation)&&(operation!=='district'||['send','receive'].includes(direction))?transferChoices(s,actor).filter(p=>p.description===descriptions[operation]):[];
   const needsObject=['sorting_receive','sorting_send','district'].includes(operation);
   const counterpart=p=>operation==='sorting_receive'||(operation==='district'&&direction==='receive')?p.from:p.to;
-  const objects=pairs.map(p=>{const n=counterpart(p);return {id:n.id,name:operation==='district'?(s.districts?.find(d=>d.id===n.district)?.name||n.district):n.name};});
+  const objects=pairs.map(p=>{const n=counterpart(p);return {id:n.id,name:operation==='district'&&!s.pudongTopology?(s.districts?.find(d=>d.id===n.district)?.name||n.district):n.name};});
   const pair=needsObject?pairs.find(p=>counterpart(p).id===object):pairs[0];
   const objectLabel=operation==='sorting_receive'?'来自哪所学校':operation==='sorting_send'?'下发至哪所学校':direction==='send'?'发往哪个区':'来自哪个区';
   return {isHub,operations,objects,objectLabel,needsObject,from:pair?.from.id||'',to:pair?.to.id||''};
